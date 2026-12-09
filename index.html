@@ -1,0 +1,457 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="現金帳">
+<meta name="theme-color" content="#ffffff">
+<meta name="color-scheme" content="light">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-180.png">
+<title>現金帳</title>
+<meta name="claude:search" content="手機現金記帳工具：數字鍵盤輸入金額後點食衣住行育樂分類就記好一筆，可用常用模板一鍵記帳，來不及記可先拍照晚點補。附每月明細、分類與每日花費報表、同步到 Google 試算表、JSON/CSV 備份。淺色簡潔介面，可加到 iPhone 主畫面當 App 使用。">
+<style>
+/* VOICE: 日常、俐落，像收銀機一樣按完就走
+   IDEA: 收據小票＋收銀鍵盤
+   PICTURE: 大金額數字與六色分類大按鈕就是主畫面
+   COLOUR and TYPE: 固定淺色：白底深墨，百元鈔紅為強調；系統中文字體，數字等寬
+   LAYOUT: 手機單欄，底部分頁列，最大寬 520px 置中 */
+:root,:root[data-theme=dark],:root[data-theme=light]{color-scheme:light;--bg:#ffffff;--ink:#17191c;--mute:#6a7079;--line:#e5e7ea;--card:#f3f4f6;--acc:#d93a2b;--warn:#fff4e5;--warnInk:#8a4b00}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 -apple-system,"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif;overflow-x:clip}
+.app{max-width:520px;margin:0 auto;padding:calc(env(safe-area-inset-top) + 10px) 16px calc(env(safe-area-inset-bottom) + 84px)}
+.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,label:focus-within{outline:3px solid var(--acc);outline-offset:2px}
+input,select,textarea{font-size:16px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;width:100%}
+h2{font-size:20px;margin:6px 0 12px}
+.sec{display:none}.sec.on{display:block}
+.mute{color:var(--mute);font-size:14px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="app">
+
+<style>
+.today{display:flex;justify-content:space-between;font-size:14px;color:var(--mute)}
+.amt{display:flex;align-items:baseline;justify-content:flex-end;gap:6px;padding:8px 4px 6px;border-bottom:2px dashed var(--line)}
+.amt span:first-child{font-size:22px;color:var(--mute)}
+.amt b{font-size:clamp(44px,14vw,60px);line-height:1.05;font-weight:700}
+.amt.shake{animation:sh .35s}
+@keyframes sh{25%{transform:translateX(-8px)}50%{transform:translateX(8px)}75%{transform:translateX(-4px)}}
+.row{display:flex;gap:8px;align-items:center;margin-top:10px}
+.tbtn{flex:none;padding:10px 12px;border-radius:12px;background:var(--card);border:1px solid var(--line);font-size:14px;min-height:44px}
+.chips{display:flex;gap:8px;overflow-x:auto;padding:10px 0 4px;scrollbar-width:none}
+.chip{flex:none;min-height:40px;padding:8px 14px;border-radius:999px;background:var(--card);border:1px solid var(--line);font-size:14px;white-space:nowrap}
+.chip i{font-style:normal;color:var(--mute);margin-left:4px}
+.keys{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:8px}
+.keys button{min-height:52px;border-radius:14px;background:var(--card);font-size:24px;font-weight:600}
+.keys button:active{background:var(--line)}
+.cats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px}
+.cat{min-height:64px;border-radius:16px;color:#fff;font-size:26px;font-weight:700;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.1;box-shadow:inset 0 -4px 0 rgba(0,0,0,.18)}
+.cat small{font-size:12px;font-weight:500;opacity:.92}
+.cat:active{transform:translateY(2px);box-shadow:none}
+.cam{display:flex;align-items:center;justify-content:center;gap:8px;margin-top:10px;min-height:48px;border-radius:14px;border:1.5px dashed var(--mute);color:var(--ink);font-weight:600;cursor:pointer}
+.cam svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round}
+.hint{text-align:center;margin:8px 0 0}
+.pend{background:var(--warn);border-radius:16px;padding:10px 12px;margin-top:16px}
+.pend h3{margin:0 0 4px;font-size:15px;color:var(--warnInk)}
+.pend .it{border-color:rgba(138,75,0,.15)}
+.recent h3{font-size:15px;margin:20px 0 6px;color:var(--mute);font-weight:600}
+</style>
+<section class="sec on" id="s-add">
+  <div class="today"><span id="todayTxt">今天還沒有記錄</span><span id="syncDot"></span></div>
+  <div class="amt" id="amtBox"><span>NT$</span><b class="num" id="amt">0</b></div>
+  <div class="row">
+    <input id="note" placeholder="買了什麼？（選填）" autocomplete="off">
+    <button class="tbtn" id="timeBtn">現在</button>
+  </div>
+  <input type="datetime-local" id="when" style="display:none;margin-top:8px">
+  <div class="chips" id="tpls"></div>
+  <div class="keys" id="keys"></div>
+  <div class="cats" id="cats"></div>
+  <label class="cam"><svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>來不及記？先拍照，晚點補<input type="file" id="cam" accept="image/*" capture="environment" hidden></label>
+  <p class="mute hint">輸入金額 → 點分類就存好</p>
+  <div class="pend" id="pendBox" hidden><h3 id="pendTitle">待補資料</h3><div id="pendList"></div></div>
+  <div class="recent"><h3>最近記錄</h3><div id="recent"></div></div>
+</section>
+
+<style>
+.mnav{display:flex;align-items:center;justify-content:space-between;margin:4px 0 12px}
+.mnav button{width:44px;height:44px;border-radius:12px;background:var(--card);font-size:20px}
+.mnav b{font-size:20px}
+.day{margin-top:16px}
+.dayh{display:flex;justify-content:space-between;font-size:14px;color:var(--mute);border-bottom:1px solid var(--line);padding-bottom:4px}
+.it{display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:10px 0;border-bottom:1px solid var(--line);min-height:52px;cursor:pointer}
+.badge{flex:none;width:34px;height:34px;border-radius:10px;color:#fff;font-weight:700;display:grid;place-items:center}
+.thumb{flex:none;width:44px;height:44px;border-radius:10px;object-fit:cover;background:var(--line)}
+.it .t{flex:1}
+.it .t div:last-child{font-size:13px;color:var(--mute)}
+.it .a{font-weight:700}
+.again{flex:none;font-size:13px;padding:6px 10px;border-radius:999px;border:1px solid var(--line);min-height:36px}
+.empty{padding:28px 0;text-align:center;color:var(--mute)}
+</style>
+<section class="sec" id="s-list">
+  <div class="mnav"><button data-m="-1" aria-label="上個月">‹</button><b class="num mlabel"></b><button data-m="1" aria-label="下個月">›</button></div>
+  <input id="q" placeholder="搜尋品項或分類" autocomplete="off">
+  <div id="list"></div>
+</section>
+
+<style>
+.kpi{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.kpi div{background:var(--card);border-radius:14px;padding:12px}
+.kpi b{display:block;font-size:clamp(18px,5.5vw,24px)}
+.kpi span{font-size:13px;color:var(--mute)}
+.big{font-size:clamp(36px,11vw,48px);font-weight:700;line-height:1.05;margin:4px 0}
+.bar{display:grid;grid-template-columns:2.2em minmax(0,1fr) auto;gap:10px;align-items:center;margin:10px 0}
+.bar .tr{height:14px;border-radius:7px;background:var(--card);overflow:hidden}
+.bar .tr i{display:block;height:100%;border-radius:7px}
+.bar span{font-size:14px;text-align:right}
+.daily{display:flex;align-items:flex-end;gap:2px;height:140px;border-bottom:1px solid var(--line);margin-top:8px}
+.daily i{flex:1;background:var(--acc);border-radius:3px 3px 0 0;min-height:1px;opacity:.85}
+.daily i.z{background:var(--line)}
+.dlab{display:flex;justify-content:space-between;font-size:12px;color:var(--mute);margin-top:4px}
+.top{list-style:none;padding:0;margin:0}
+.top li{display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--line)}
+h3.sub{font-size:16px;margin:24px 0 6px}
+</style>
+<section class="sec" id="s-rep">
+  <div class="mnav"><button data-m="-1" aria-label="上個月">‹</button><b class="num mlabel"></b><button data-m="1" aria-label="下個月">›</button></div>
+  <div class="mute">本月現金支出</div>
+  <div class="big num" id="rTotal">$0</div>
+  <div class="mute" id="rCmp"></div>
+  <div class="kpi" style="margin-top:14px">
+    <div><b class="num" id="rCnt">0</b><span>筆數</span></div>
+    <div><b class="num" id="rAvg">$0</b><span>日均</span></div>
+    <div><b class="num" id="rMax">$0</b><span>單日最高</span></div>
+  </div>
+  <h3 class="sub">分類</h3><div id="rCats"></div>
+  <h3 class="sub">每日花費</h3><div class="daily" id="rDaily"></div><div class="dlab" id="rDlab"></div>
+  <h3 class="sub">最常買的品項</h3><ul class="top" id="rTop"></ul>
+</section>
+
+<style>
+.box{background:var(--card);border-radius:16px;padding:14px;margin-bottom:14px}
+.box h3{margin:0 0 8px;font-size:16px}
+.box input,.box select,.box textarea{background:var(--bg)}
+.tl{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--line)}
+.tl span{flex:1}
+.del{color:var(--acc);padding:6px 10px;min-height:36px}
+.form{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1fr);gap:8px;margin-top:10px}
+.stackf{display:grid;gap:8px;margin-top:10px}
+.btn{min-height:44px;padding:10px 16px;border-radius:12px;background:var(--ink);color:#fff;font-weight:600;display:inline-flex;align-items:center;cursor:pointer}
+.btn.ghost{background:var(--bg);color:var(--ink);border:1px solid var(--line)}
+.btn.warn{background:var(--acc);color:#fff}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+textarea{min-height:110px;margin-top:10px;font-size:13px}
+.box ol{padding-left:20px;margin:6px 0 0}
+.box ol li{margin:2px 0}
+.stat{margin-top:8px;font-size:14px}
+.stat.err{color:var(--acc)}
+</style>
+<section class="sec" id="s-set">
+  <h2>設定</h2>
+  <div class="box">
+    <h3>同步到 Google 試算表</h3>
+    <div class="mute">每記一筆都會自動備份到你的試算表，換手機也能從試算表還原。照片只存在手機裡，不會同步。</div>
+    <div class="stackf">
+      <input id="cUrl" placeholder="Apps Script 網頁應用程式網址" autocomplete="off" inputmode="url">
+      <input id="cKey" placeholder="密鑰（跟 Code.gs 裡的 KEY 一樣）" autocomplete="off">
+    </div>
+    <div class="btns">
+      <button class="btn" id="cSave">儲存並測試</button>
+      <button class="btn ghost" id="cSync">立即同步</button>
+      <button class="btn ghost" id="cPull">從試算表還原</button>
+    </div>
+    <div class="stat mute" id="cStat">尚未設定</div>
+  </div>
+  <div class="box">
+    <h3>記帳提醒</h3>
+    <div class="mute">網頁 App 不能自己定時推播，以下兩種方式選一種：</div>
+    <ol class="mute">
+      <li><b>Telegram 提醒（推薦）</b>：在 Code.gs 填好 TG_TOKEN、TG_CHAT、APP_URL，執行一次 setupReminders，每天 13、19、22 點就會傳訊息，點連結直接開 App。</li>
+      <li><b>iPhone 捷徑自動化</b>：捷徑 App → 自動化 → 新增「特定時間」→ 動作選「開啟 URL」，填這個 App 的網址 → 選「立即執行」，時間到就會自動打開記帳頁。</li>
+    </ol>
+  </div>
+  <div class="box">
+    <h3>常用模板</h3>
+    <div class="mute">記帳頁上方的快捷按鈕，點一下就直接記一筆</div>
+    <div id="tplList"></div>
+    <div class="form">
+      <input id="tName" placeholder="名稱，例如 早餐">
+      <input id="tAmt" type="number" inputmode="numeric" placeholder="金額">
+      <select id="tCat"></select>
+    </div>
+    <div class="btns"><button class="btn" id="tAdd">新增模板</button></div>
+  </div>
+  <div class="box">
+    <h3>檔案備份與還原</h3>
+    <div class="mute">沒有設定試算表同步的話，建議每月匯出一次。</div>
+    <div class="btns">
+      <button class="btn ghost" id="exJson">匯出備份（JSON）</button>
+      <button class="btn ghost" id="exCsv">匯出 CSV</button>
+      <button class="btn ghost" id="cpBox">複製下方內容</button>
+    </div>
+    <textarea id="io" placeholder="匯出的內容會出現在這裡；要還原時，把備份 JSON 貼進來再按「匯入」"></textarea>
+    <div class="btns">
+      <button class="btn" id="imJson">匯入（合併）</button>
+      <label class="btn ghost">選擇備份檔<input type="file" id="imFile" accept=".json,application/json" hidden></label>
+    </div>
+  </div>
+  <div class="box">
+    <h3>加到 iPhone 主畫面</h3>
+    <ol class="mute"><li>用 Safari 開啟這個網址</li><li>點下方「分享」按鈕</li><li>選「加入主畫面」，之後就能像 App 一樣一鍵開啟，沒網路也能記</li></ol>
+  </div>
+  <div class="box">
+    <h3>清除手機上的資料</h3>
+    <div class="mute">只清這支手機，試算表裡的資料不會被刪。</div>
+    <div class="btns"><button class="btn warn" id="wipe">清除全部記錄</button></div>
+  </div>
+</section>
+
+<style>
+.nav{position:fixed;left:0;right:0;bottom:0;background:var(--bg);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding-bottom:env(safe-area-inset-bottom);z-index:5}
+.nav button{min-height:58px;font-size:14px;color:var(--mute);font-weight:600;position:relative}
+.nav button.on{color:var(--acc)}
+.nav svg{display:block;margin:0 auto 2px;width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.nav em{position:absolute;top:6px;left:calc(50% + 8px);background:var(--acc);color:#fff;font-style:normal;font-size:11px;border-radius:999px;padding:0 6px;line-height:18px}
+.toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 72px);transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 14px;border-radius:12px;display:none;align-items:center;gap:12px;z-index:9;max-width:92vw;font-size:15px}
+.toast.on{display:flex}
+.toast button{color:#ff8a7d;font-weight:700;padding:4px 6px;min-height:36px}
+.ov{position:fixed;inset:0;background:rgba(0,0,0,.4);display:none;align-items:flex-end;justify-content:center;z-index:8}
+.ov.on{display:flex}
+.sheet{background:var(--bg);width:100%;max-width:520px;border-radius:20px 20px 0 0;padding:18px 16px calc(env(safe-area-inset-bottom) + 18px);max-height:92vh;overflow:auto}
+.sheet label.l{display:block;font-size:13px;color:var(--mute);margin:10px 0 4px}
+.sheet img{display:block;width:100%;max-height:44vh;object-fit:contain;border-radius:12px;background:var(--card)}
+.csel{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}
+.csel button{min-height:44px;border-radius:12px;font-weight:700;background:var(--card)}
+.csel button.on{color:#fff}
+</style>
+</div>
+<nav class="nav" id="nav">
+  <button data-s="add" class="on"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>記帳<em id="navPend" hidden></em></button>
+  <button data-s="list"><svg viewBox="0 0 24 24"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg>明細</button>
+  <button data-s="rep"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>報表</button>
+  <button data-s="set"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/></svg>設定</button>
+</nav>
+<div class="toast" id="toast"><span id="tMsg"></span><button id="tUndo">復原</button></div>
+<div class="ov" id="ov"><div class="sheet">
+  <h2 id="eTitle">編輯記錄</h2>
+  <img id="ePhoto" alt="收據或商品照片" hidden>
+  <div class="btns" style="margin-top:8px">
+    <label class="btn ghost" id="ePhotoBtn">加照片<input type="file" id="eFile" accept="image/*" capture="environment" hidden></label>
+    <button class="btn ghost" id="ePhotoDel" hidden>刪除照片</button>
+  </div>
+  <label class="l" for="eAmt">金額</label><input id="eAmt" type="number" inputmode="numeric">
+  <label class="l">分類</label><div class="csel" id="eCat"></div>
+  <label class="l" for="eNote">品項</label><input id="eNote">
+  <label class="l" for="eWhen">時間</label><input id="eWhen" type="datetime-local">
+  <div class="btns">
+    <button class="btn" id="eSave">儲存</button>
+    <button class="btn ghost" id="eTpl">存成模板</button>
+    <button class="btn ghost" id="eClose">取消</button>
+    <button class="btn warn" id="eDel" style="margin-left:auto">刪除</button>
+  </div>
+</div></div>
+
+<script>
+{
+const K='cashbook.v1',KC='cashbook.cfg';
+const CATS=[{k:'食',d:'餐飲',c:'#e0533b'},{k:'衣',d:'服飾',c:'#cf4c86'},{k:'住',d:'居家',c:'#7656cf'},{k:'行',d:'交通',c:'#2d78d8'},{k:'育',d:'學習',c:'#16968a'},{k:'樂',d:'娛樂',c:'#d69611'}];
+const DEF=[{id:'t1',name:'早餐',amt:65,cat:'食'},{id:'t2',name:'午餐',amt:120,cat:'食'},{id:'t3',name:'飲料',amt:50,cat:'食'},{id:'t4',name:'公車',amt:15,cat:'行'}];
+let S={records:[],tpls:DEF.slice(),deleted:[]},C={url:'',key:'',last:0};
+try{const r=localStorage.getItem(K);if(r){const o=JSON.parse(r);S.records=Array.isArray(o.records)?o.records:[];S.tpls=Array.isArray(o.tpls)?o.tpls:[];S.deleted=Array.isArray(o.deleted)?o.deleted:[]}}catch(e){}
+try{const r=localStorage.getItem(KC);if(r)Object.assign(C,JSON.parse(r))}catch(e){}
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+const p2=n=>String(n).padStart(2,'0');
+const dkey=t=>{const d=new Date(t);return d.getFullYear()+'-'+p2(d.getMonth()+1)+'-'+p2(d.getDate())};
+const hm=t=>{const d=new Date(t);return p2(d.getHours())+':'+p2(d.getMinutes())};
+const toInput=t=>dkey(t)+'T'+hm(t);
+const money=n=>'$'+Math.round(n).toLocaleString('zh-TW');
+const cat=k=>CATS.find(c=>c.k===k)||CATS[0];
+const WD='日一二三四五六';
+const done=()=>S.records.filter(r=>!r.pending);
+function save(sync=true){try{localStorage.setItem(K,JSON.stringify(S))}catch(e){toast('無法儲存：瀏覽器不允許存資料')}if(sync)queueSync()}
+function saveC(){try{localStorage.setItem(KC,JSON.stringify(C))}catch(e){}}
+
+/* 照片（存在手機的 IndexedDB） */
+const idb=new Promise((res,rej)=>{try{const r=indexedDB.open('cashbook',1);r.onupgradeneeded=()=>r.result.createObjectStore('photos');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}catch(e){rej(e)}});
+idb.catch(()=>{});
+const pGet=id=>idb.then(db=>new Promise(r=>{const q=db.transaction('photos').objectStore('photos').get(id);q.onsuccess=()=>r(q.result||null);q.onerror=()=>r(null)})).catch(()=>null);
+const pPut=(id,v)=>idb.then(db=>new Promise((r,j)=>{const t=db.transaction('photos','readwrite');t.objectStore('photos').put(v,id);t.oncomplete=()=>r();t.onerror=()=>j(t.error)}));
+const pDel=id=>idb.then(db=>{db.transaction('photos','readwrite').objectStore('photos').delete(id)}).catch(()=>{});
+function shrink(file){return new Promise((res,rej)=>{const img=new Image(),u=URL.createObjectURL(file);
+  img.onload=()=>{const sc=Math.min(1,1000/Math.max(img.width,img.height));const c=document.createElement('canvas');c.width=Math.round(img.width*sc);c.height=Math.round(img.height*sc);
+    c.getContext('2d').drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(u);res(c.toDataURL('image/jpeg',.7))};
+  img.onerror=()=>{URL.revokeObjectURL(u);rej()};img.src=u})}
+function fillThumbs(root){root.querySelectorAll('img[data-ph]').forEach(im=>pGet(im.dataset.ph).then(v=>{if(v)im.src=v}))}
+
+/* 記帳 */
+let amt='',custom=false;
+const keys=['1','2','3','4','5','6','7','8','9','00','0','⌫'];
+$('keys').innerHTML=keys.map(k=>`<button data-k="${k}" aria-label="${k==='⌫'?'刪除':k}">${k}</button>`).join('');
+$('cats').innerHTML=CATS.map(c=>`<button class="cat" data-c="${c.k}" style="background:${c.c}">${c.k}<small>${c.d}</small></button>`).join('');
+function showAmt(){$('amt').textContent=(parseInt(amt)||0).toLocaleString('zh-TW')}
+$('keys').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const k=b.dataset.k;
+  if(k==='⌫')amt=amt.slice(0,-1);else if(amt.length<7)amt=(amt+k).replace(/^0+/,'');showAmt()});
+$('timeBtn').onclick=()=>{custom=!custom;$('when').style.display=custom?'block':'none';$('timeBtn').textContent=custom?'改回現在':'現在';if(custom)$('when').value=toInput(Date.now())};
+function pickTs(){let ts=Date.now();if(custom&&$('when').value){const t=new Date($('when').value).getTime();if(!isNaN(t))ts=t}return ts}
+function resetEntry(){amt='';showAmt();$('note').value='';if(custom)$('timeBtn').click()}
+$('cats').addEventListener('click',e=>{const b=e.target.closest('.cat');if(!b)return;const n=parseInt(amt)||0;
+  if(!n){const a=$('amtBox');a.classList.remove('shake');void a.offsetWidth;a.classList.add('shake');return}
+  add(n,b.dataset.c,$('note').value.trim(),pickTs());resetEntry()});
+function add(a,c,note,ts){const now=Date.now();const r={id:uid(),amt:a,cat:c,note,ts,upd:now};S.records.push(r);save();renderAll();
+  toast(`已記錄 ${c} ${note?note+' ':''}${money(a)}`,()=>removeRec(r.id,false))}
+function removeRec(id,withUndo){const r=S.records.find(x=>x.id===id);if(!r)return;S.records=S.records.filter(x=>x.id!==id);S.deleted.push(id);save();renderAll();
+  if(withUndo)toast('已刪除',()=>{S.records.push(r);S.deleted=S.deleted.filter(x=>x!==id);r.upd=Date.now();save();renderAll()});
+  else{if(r.photo)pDel(id);toast('已復原')}}
+$('cam').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
+  try{const data=await shrink(f);const now=Date.now();const r={id:uid(),amt:parseInt(amt)||0,cat:'食',note:$('note').value.trim(),ts:pickTs(),upd:now,pending:true,photo:true};
+    await pPut(r.id,data);S.records.push(r);save(false);resetEntry();renderAll();toast('照片已存，晚點記得補資料')}
+  catch(err){toast('照片存不起來，請再試一次')}};
+function renderTpls(){$('tpls').innerHTML=S.tpls.length?S.tpls.map(t=>`<button class="chip" data-t="${esc(t.id)}">${esc(t.name)}<i>${money(t.amt)}</i></button>`).join(''):'<span class="mute">在「設定」新增常用模板</span>'}
+$('tpls').addEventListener('click',e=>{const b=e.target.closest('.chip');if(!b)return;const t=S.tpls.find(x=>x.id===b.dataset.t);if(t)add(Number(t.amt)||0,t.cat,t.name,Date.now())});
+const sorted=()=>done().sort((a,b)=>b.ts-a.ts);
+function item(r,again){const c=cat(r.cat);const pic=r.photo?`<img class="thumb" data-ph="${esc(r.id)}" alt="">`:`<span class="badge" style="background:${c.c}">${c.k}</span>`;
+  const sub=(again||r.pending?dkey(r.ts).slice(5)+' ':'')+hm(r.ts)+(r.photo&&!r.pending?' · 有照片':'');
+  return `<div class="it" data-id="${esc(r.id)}">${pic}<span class="t"><div>${r.pending?(esc(r.note)||'點這裡補上金額與分類'):(esc(r.note)||c.d)}</div><div class="num">${sub}</div></span><span class="a num">${r.pending?(r.amt?money(r.amt):'待補'):money(r.amt)}</span>${again?`<button class="again" data-again="${esc(r.id)}">再記</button>`:''}</div>`}
+function renderToday(){const k=dkey(Date.now());const t=done().filter(r=>dkey(r.ts)===k);
+  $('todayTxt').textContent=t.length?`今天 ${t.length} 筆，共 ${money(t.reduce((s,r)=>s+Number(r.amt),0))}`:'今天還沒有記錄'}
+function renderRecent(){const r=sorted().slice(0,5);$('recent').innerHTML=r.length?r.map(x=>item(x,true)).join(''):'<div class="empty">還沒有記錄，先記第一筆吧</div>';fillThumbs($('recent'))}
+function renderPend(){const p=S.records.filter(r=>r.pending).sort((a,b)=>b.ts-a.ts);$('pendBox').hidden=!p.length;
+  $('pendTitle').textContent=`待補資料（${p.length}）`;$('pendList').innerHTML=p.map(x=>item(x,false)).join('');fillThumbs($('pendList'));
+  $('navPend').hidden=!p.length;$('navPend').textContent=p.length}
+document.addEventListener('click',e=>{const a=e.target.closest('[data-again]');if(a){const r=S.records.find(x=>x.id===a.dataset.again);if(r)add(r.amt,r.cat,r.note,Date.now());return}
+  const it=e.target.closest('.it');if(it)openEdit(it.dataset.id)});
+
+/* 月份 */
+let cur=new Date();cur=new Date(cur.getFullYear(),cur.getMonth(),1);
+const mk=d=>d.getFullYear()+'-'+p2(d.getMonth()+1);
+document.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{cur=new Date(cur.getFullYear(),cur.getMonth()+Number(b.dataset.m),1);renderList();renderRep()});
+const monthRecs=d=>done().filter(r=>dkey(r.ts).slice(0,7)===mk(d));
+
+/* 明細 */
+$('q').oninput=renderList;
+function renderList(){document.querySelectorAll('.mlabel').forEach(l=>l.textContent=cur.getFullYear()+' 年 '+(cur.getMonth()+1)+' 月');
+  const q=$('q').value.trim();let rs=monthRecs(cur).sort((a,b)=>b.ts-a.ts);
+  if(q)rs=rs.filter(r=>(r.note+r.cat+cat(r.cat).d).includes(q));
+  if(!rs.length){$('list').innerHTML='<div class="empty">這個月沒有符合的記錄</div>';return}
+  const g={};rs.forEach(r=>(g[dkey(r.ts)]=g[dkey(r.ts)]||[]).push(r));
+  $('list').innerHTML=Object.keys(g).map(k=>{const d=new Date(g[k][0].ts);const sum=g[k].reduce((s,r)=>s+Number(r.amt),0);
+    return `<div class="day"><div class="dayh"><span class="num">${k.slice(5).replace('-','/')}（${WD[d.getDay()]}）</span><span class="num">${money(sum)}</span></div>${g[k].map(r=>item(r,false)).join('')}</div>`}).join('');
+  fillThumbs($('list'))}
+
+/* 報表 */
+function renderRep(){const rs=monthRecs(cur);const tot=rs.reduce((s,r)=>s+Number(r.amt),0);
+  const prev=monthRecs(new Date(cur.getFullYear(),cur.getMonth()-1,1)).reduce((s,r)=>s+Number(r.amt),0);
+  $('rTotal').textContent=money(tot);
+  $('rCmp').textContent=prev?`上個月 ${money(prev)}，${tot>=prev?'多':'少'}了 ${money(Math.abs(tot-prev))}`:'上個月沒有記錄';
+  const dim=new Date(cur.getFullYear(),cur.getMonth()+1,0).getDate();const now=new Date();
+  const days=mk(now)===mk(cur)?now.getDate():dim;
+  const per=Array(dim).fill(0);rs.forEach(r=>per[new Date(r.ts).getDate()-1]+=Number(r.amt));
+  const mx=Math.max(...per);
+  $('rCnt').textContent=rs.length;$('rAvg').textContent=money(days?tot/days:0);$('rMax').textContent=money(mx);
+  const bc=CATS.map(c=>({c,v:rs.filter(r=>r.cat===c.k).reduce((s,r)=>s+Number(r.amt),0)})).sort((a,b)=>b.v-a.v);
+  const top=bc[0].v||1;
+  $('rCats').innerHTML=bc.map(x=>`<div class="bar"><b style="color:${x.c.c}">${x.c.k}</b><div class="tr"><i style="width:${x.v/top*100}%;background:${x.c.c}"></i></div><span class="num">${money(x.v)} · ${tot?Math.round(x.v/tot*100):0}%</span></div>`).join('');
+  $('rDaily').innerHTML=per.map((v,i)=>`<i class="${v?'':'z'}" style="height:${mx?Math.max(v/mx*100,1):1}%" title="${i+1} 日 ${money(v)}"></i>`).join('');
+  $('rDlab').innerHTML=[1,8,15,22,dim].map(d=>`<span>${d}</span>`).join('');
+  const m={};rs.forEach(r=>{const k=r.note||cat(r.cat).d;m[k]=m[k]||{n:0,v:0};m[k].n++;m[k].v+=Number(r.amt)});
+  const t=Object.entries(m).sort((a,b)=>b[1].v-a[1].v).slice(0,5);
+  $('rTop').innerHTML=t.length?t.map(([k,o])=>`<li><span>${esc(k)} <span class="mute">× ${o.n}</span></span><b class="num">${money(o.v)}</b></li>`).join(''):'<li class="mute">尚無資料</li>'}
+
+/* 編輯 */
+let eid=null,ecat='食';
+$('eCat').innerHTML=CATS.map(c=>`<button data-ec="${c.k}">${c.k}</button>`).join('');
+function paintE(){$('eCat').querySelectorAll('button').forEach(b=>{const on=b.dataset.ec===ecat;b.classList.toggle('on',on);b.style.background=on?cat(b.dataset.ec).c:''})}
+$('eCat').addEventListener('click',e=>{const b=e.target.closest('button');if(b){ecat=b.dataset.ec;paintE()}});
+function showPhoto(r){const im=$('ePhoto');im.hidden=true;im.removeAttribute('src');$('ePhotoDel').hidden=!r.photo;$('ePhotoBtn').firstChild.textContent=r.photo?'換照片':'加照片';
+  if(r.photo)pGet(r.id).then(v=>{if(v&&eid===r.id){im.src=v;im.hidden=false}})}
+function openEdit(id){const r=S.records.find(x=>x.id===id);if(!r)return;eid=id;ecat=r.cat;
+  $('eTitle').textContent=r.pending?'補上資料':'編輯記錄';$('eSave').textContent=r.pending?'補完儲存':'儲存';
+  $('eAmt').value=r.amt||'';$('eNote').value=r.note||'';$('eWhen').value=toInput(r.ts);paintE();showPhoto(r);$('eDel').textContent='刪除';$('ov').classList.add('on')}
+const closeE=()=>{$('ov').classList.remove('on');eid=null};
+$('eClose').onclick=closeE;$('ov').onclick=e=>{if(e.target===$('ov'))closeE()};
+$('eSave').onclick=()=>{const r=S.records.find(x=>x.id===eid);if(!r)return;const a=parseInt($('eAmt').value);
+  if(!(a>0)){toast(r.pending?'補上金額才算完成':'金額要大於 0');return}const t=new Date($('eWhen').value).getTime();
+  const wasP=r.pending;r.amt=a;r.cat=ecat;r.note=$('eNote').value.trim();if(!isNaN(t))r.ts=t;delete r.pending;r.upd=Date.now();
+  save();closeE();renderAll();toast(wasP?'已補完，算進帳裡了':'已更新')};
+$('eDel').onclick=()=>{if($('eDel').textContent==='刪除'){$('eDel').textContent='確定刪除？';return}const id=eid;closeE();removeRec(id,true)};
+$('eTpl').onclick=()=>{const a=parseInt($('eAmt').value)||0;const n=$('eNote').value.trim()||cat(ecat).d;
+  S.tpls.push({id:uid(),name:n,amt:a,cat:ecat});save(false);renderAll();toast('已加入常用模板')};
+$('eFile').onchange=async e=>{const f=e.target.files[0];e.target.value='';const r=S.records.find(x=>x.id===eid);if(!f||!r)return;
+  try{await pPut(r.id,await shrink(f));r.photo=true;save(false);showPhoto(r);renderAll();toast('照片已更新')}catch(err){toast('照片存不起來，請再試一次')}};
+$('ePhotoDel').onclick=()=>{const r=S.records.find(x=>x.id===eid);if(!r)return;pDel(r.id);delete r.photo;save(false);showPhoto(r);renderAll();toast('照片已刪除')};
+
+/* Google 試算表同步 */
+let syncing=false,syncT;
+function stat(msg,err){$('cStat').textContent=msg;$('cStat').classList.toggle('err',!!err);$('syncDot').textContent=C.url?(err?'同步失敗':msg.startsWith('同步中')?'同步中…':'已同步'):''}
+function lastTxt(){return C.last?`上次同步：${dkey(C.last).slice(5).replace('-','/')} ${hm(C.last)}`:'已設定，尚未同步'}
+function queueSync(){if(!C.url)return;clearTimeout(syncT);syncT=setTimeout(()=>sync(false),2500)}
+async function sync(manual){if(!C.url){if(manual)toast('請先設定試算表網址');return}if(syncing)return;
+  const start=Date.now();const recs=done().filter(r=>(r.upd||r.ts)>(C.last||0)).map(r=>({id:r.id,amt:r.amt,cat:r.cat,note:r.note||'',ts:r.ts,upd:r.upd||r.ts}));
+  const del=S.deleted.slice();
+  if(!recs.length&&!del.length){stat(lastTxt());if(manual)toast('已經是最新的');return}
+  if(!navigator.onLine){stat('目前沒有網路，有網路時會自動同步',true);return}
+  syncing=true;stat('同步中…');
+  try{const res=await fetch(C.url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({key:C.key,records:recs,deleted:del})});
+    const j=await res.json();if(!j.ok)throw new Error(j.error||'同步失敗');
+    C.last=start;saveC();S.deleted=S.deleted.filter(id=>!del.includes(id));save(false);stat(lastTxt());if(manual)toast(`已同步 ${recs.length} 筆`)}
+  catch(err){stat('同步失敗：'+(err.message||'連不上試算表'),true);if(manual)toast('同步失敗，請檢查網址和密鑰')}
+  finally{syncing=false}}
+$('cUrl').value=C.url||'';$('cKey').value=C.key||'';stat(C.url?lastTxt():'尚未設定');
+$('cSave').onclick=async()=>{const u=$('cUrl').value.trim(),k=$('cKey').value.trim();
+  if(!/^https:\/\/script\.google(usercontent)?\.com\//.test(u)){toast('網址要是 script.google.com 開頭');return}
+  C.url=u;C.key=k;saveC();stat('測試連線中…');
+  try{const j=await(await fetch(`${u}?action=ping&key=${encodeURIComponent(k)}`)).json();if(!j.ok)throw new Error(j.error);stat('連線成功');toast('連線成功，開始同步');sync(true)}
+  catch(err){stat('連線失敗：'+(err.message||'請檢查網址'),true)}};
+$('cSync').onclick=()=>sync(true);
+$('cPull').onclick=async()=>{if(!C.url){toast('請先設定試算表網址');return}stat('從試算表讀取中…');
+  try{const j=await(await fetch(`${C.url}?action=pull&key=${encodeURIComponent(C.key)}`)).json();if(!j.ok)throw new Error(j.error);
+    const n=mergeRecs(j.records,null);stat(lastTxt());toast(`已從試算表還原 ${n} 筆`)}
+  catch(err){stat('讀取失敗：'+(err.message||'連不上試算表'),true)}};
+window.addEventListener('online',()=>queueSync());
+
+/* 模板與備份 */
+$('tCat').innerHTML=CATS.map(c=>`<option value="${c.k}">${c.k} ${c.d}</option>`).join('');
+function renderTplList(){$('tplList').innerHTML=S.tpls.map(t=>`<div class="tl"><span class="badge" style="background:${cat(t.cat).c}">${cat(t.cat).k}</span><span>${esc(t.name)}</span><b class="num">${money(t.amt)}</b><button class="del" data-dt="${esc(t.id)}">刪除</button></div>`).join('')||'<div class="empty">沒有模板</div>'}
+$('tplList').addEventListener('click',e=>{const b=e.target.closest('[data-dt]');if(!b)return;S.tpls=S.tpls.filter(t=>t.id!==b.dataset.dt);save(false);renderAll()});
+$('tAdd').onclick=()=>{const n=$('tName').value.trim(),a=parseInt($('tAmt').value);if(!n||!(a>0)){toast('請填名稱和金額');return}
+  S.tpls.push({id:uid(),name:n,amt:a,cat:$('tCat').value});$('tName').value='';$('tAmt').value='';save(false);renderAll();toast('已新增模板')};
+function dl(name,text,type){$('io').value=text;try{const u=URL.createObjectURL(new Blob([text],{type}));const a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),2000)}catch(e){}toast('已產生備份，也可按「複製下方內容」')}
+const stamp=()=>dkey(Date.now()).replace(/-/g,'');
+$('exJson').onclick=()=>dl(`現金帳備份_${stamp()}.json`,JSON.stringify({records:S.records,tpls:S.tpls}),'application/json');
+$('exCsv').onclick=()=>dl(`現金帳_${stamp()}.csv`,'﻿日期,時間,分類,品項,金額\n'+sorted().map(r=>[dkey(r.ts),hm(r.ts),r.cat,'"'+String(r.note||'').replace(/"/g,'""')+'"',r.amt].join(',')).join('\n'),'text/csv');
+$('cpBox').onclick=async()=>{try{await navigator.clipboard.writeText($('io').value);toast('已複製')}catch(e){$('io').select();toast('請長按文字框手動複製')}};
+function mergeRecs(list,tpls){const ids=new Set(S.records.map(r=>r.id));let n=0;
+  (list||[]).forEach(r=>{if(r&&r.id&&!ids.has(String(r.id))&&(Number(r.amt)>0||r.pending)&&r.ts){const o={id:String(r.id),amt:Number(r.amt)||0,cat:cat(r.cat).k,note:String(r.note||''),ts:Number(r.ts),upd:Number(r.upd||r.ts)};if(r.pending)o.pending=true;S.records.push(o);n++}});
+  const tids=new Set(S.tpls.map(t=>t.id));(tpls||[]).forEach(t=>{if(t&&t.id&&!tids.has(t.id))S.tpls.push({id:String(t.id),name:String(t.name||''),amt:Number(t.amt)||0,cat:cat(t.cat).k})});
+  save(false);renderAll();return n}
+function merge(text){try{const o=JSON.parse(text);const n=mergeRecs(o.records,o.tpls);C.last=0;saveC();queueSync();toast(`已匯入 ${n} 筆記錄`)}catch(e){toast('格式不對，請貼上匯出的 JSON')}}
+$('imJson').onclick=()=>merge($('io').value);
+$('imFile').onchange=e=>{const f=e.target.files[0];if(!f)return;f.text().then(merge);e.target.value=''};
+$('wipe').onclick=()=>{const b=$('wipe');if(b.textContent!=='真的要清除？再按一次'){b.textContent='真的要清除？再按一次';setTimeout(()=>b.textContent='清除全部記錄',4000);return}
+  const old=S.records;S.records=[];save(false);renderAll();b.textContent='清除全部記錄';toast('已清除手機資料',()=>{S.records=old;save(false);renderAll()})};
+
+/* 共用 */
+let tt;
+function toast(msg,undo){$('tMsg').textContent=msg;const u=$('tUndo');u.style.display=undo?'':'none';
+  u.onclick=()=>{$('toast').classList.remove('on');if(undo)undo()};$('toast').classList.add('on');clearTimeout(tt);tt=setTimeout(()=>$('toast').classList.remove('on'),4000)}
+$('nav').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+  document.querySelectorAll('#nav button').forEach(x=>x.classList.toggle('on',x===b));
+  document.querySelectorAll('.sec').forEach(s=>s.classList.toggle('on',s.id==='s-'+b.dataset.s));window.scrollTo(0,0)});
+function renderAll(){renderToday();renderTpls();renderPend();renderRecent();renderList();renderRep();renderTplList()}
+renderAll();showAmt();queueSync();
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){renderToday();queueSync()}});
+if('serviceWorker' in navigator&&location.protocol==='https:'){try{navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(e){}}
+}
+</script>
+</body>
+</html>
